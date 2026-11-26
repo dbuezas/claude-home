@@ -18,6 +18,7 @@ import { createProxy } from "./proxy.mjs";
 import { createRemoteControl } from "./rc.mjs";
 import { homeState, renderFull, renderDiff, SNAPSHOT_RULES } from "./snapshot.mjs";
 import { createPool } from "./warm.mjs";
+import { createClaudeCode } from "./claudecode.mjs";
 
 const env = process.env;
 const cfg = {
@@ -26,7 +27,7 @@ const cfg = {
   adminPort: Number(env.ADMIN_PORT || 8097),
   gatewayPort: Number(env.GATEWAY_PORT || 8096),
   apiToken: env.API_TOKEN || "",
-  claudeBin: env.CLAUDE_BIN || "claude",
+  get claudeBin() { return claudeCode.bin(); }, // the image's copy, or the version installed from the web UI
   workDir: env.WORK_DIR || "/data/work",
   optionsFile: env.OPTIONS_FILE || "/data/options.json",
 };
@@ -37,6 +38,7 @@ if (!cfg.apiToken) {
 }
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+const claudeCode = createClaudeCode({ imageBin: env.CLAUDE_BIN || "claude", dir: env.CLAUDE_CODE_DIR || "/data/claude-code", log });
 
 // Add-on options are read on every request, so changes from the web UI or the
 // Configuration tab apply without a restart (except the Claude token).
@@ -122,7 +124,7 @@ function claudeLaunch(s, turn, sid, stream) {
 }
 
 // What a running Claude was started with; if it differs, the Claude is replaced.
-const fingerprint = (s, level) => JSON.stringify([s.mainModel, s.effort, level, !!s.apiKey, s.apiKey.slice(-6), systemPrompt(s, level)]);
+const fingerprint = (s, level) => JSON.stringify([claudeCode.id(), s.mainModel, s.effort, level, !!s.apiKey, s.apiKey.slice(-6), systemPrompt(s, level)]);
 
 // Shape a result message like runClaude's.
 function shapeResult(r, tools) {
@@ -326,7 +328,7 @@ http
   })
   .listen(cfg.port, () => log(`claude-home API listening on :${cfg.port}`));
 
-startUi({ cfg, settings, sessions, readJson, send, log, admin, remote, pool, syncPool, gateway, startHandover });
+startUi({ cfg, settings, sessions, readJson, send, log, admin, remote, pool, syncPool, gateway, startHandover, claudeCode });
 
 admin.enforceProtected(true);
 

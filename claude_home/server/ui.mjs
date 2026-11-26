@@ -2,8 +2,6 @@
 // Only Home Assistant's ingress proxy may reach it; HA has already authenticated the user.
 import http from "node:http";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { haWs, readOptions, writeOptions } from "./ha.mjs";
 
 
@@ -28,7 +26,6 @@ const EDITABLE = {
 const env = process.env;
 const html = readFileSync(new URL("./ui.html", import.meta.url));
 
-let claudeVersion;
 let toolsCache = { at: 0, value: null };
 
 async function mcpTools(gateway) {
@@ -78,15 +75,13 @@ export function conversations(dir, limit = 50) {
     .filter((c) => c.messages > 0);
 }
 
-export function startUi({ cfg, settings, sessions, readJson, send, log, admin, remote, pool, syncPool, gateway, startHandover }) {
+export function startUi({ cfg, settings, sessions, readJson, send, log, admin, remote, pool, syncPool, gateway, startHandover, claudeCode }) {
   const allowAny = env.UI_ALLOW_ANY === "1"; // local development only
 
   async function status() {
-    claudeVersion ??= await promisify(execFile)(cfg.claudeBin, ["--version"])
-      .then(({ stdout }) => stdout.trim()).catch((e) => `unknown (${e.message})`);
     const s = settings();
     return {
-      claudeVersion,
+      claudeCode: await claudeCode.status(),
       models: { main: s.mainModel, effort: s.effort || "default" },
       sessions: sessions.size,
       account: await remote.status().then((r) => ({ loggedIn: r.loggedIn, email: r.email, apiKey: !!s.apiKey })),
@@ -136,6 +131,18 @@ export function startUi({ cfg, settings, sessions, readJson, send, log, admin, r
       return { set: !!key };
     },
     "GET /api/entities": async () => entities(),
+    // Claude Code version: install the newest (or a given) version, or go back to the image's copy.
+    // New conversations use the new version at once; open ones keep theirs until they end.
+    "POST /api/claude-code/install": async (req) => {
+      // npm can take minutes: start it and let the page follow it through the status
+      claudeCode.install(((await readJson(req)) || {}).version).then(syncPool, () => {});
+      return claudeCode.status();
+    },
+    "POST /api/claude-code/image": async () => {
+      const r = await claudeCode.useImage();
+      syncPool();
+      return r;
+    },
     "GET /api/remote": async () => remote.status(),
     "GET /api/conversations": async () => {
       const inApp = new Map((await remote.status()).sessions.map((h) => [h.sid, h]));

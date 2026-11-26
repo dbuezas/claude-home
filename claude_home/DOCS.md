@@ -36,7 +36,7 @@ Enable *Prefer handling commands locally* so "turn off the kitchen light" stays 
 ## Settings page
 
 Sidebar → **Claude**:
-- **Status** – connection to Home Assistant, model, how many Claudes are running.
+- **Status** – connection to Home Assistant, model, how many Claudes are running, and the Claude Code version: a button installs the newest version (it stays across restarts; nothing updates by itself), another goes back to the version of the add-on image.
 - **Settings** – Claude account login and running app sessions, model and effort, conversation memory, timeout, extra instructions, speed (fast or normal, how many Claudes to keep, when to close unused ones), the highest access level.
 - **Protected** – which devices need level 1 before Claude may control them.
 - **Conversations** – recent conversations; reopen any of them in the Claude app.

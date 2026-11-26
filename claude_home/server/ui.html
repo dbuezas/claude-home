@@ -73,6 +73,11 @@
 <main>
   <section id="status" class="on">
     <div class="card"><div class="grid" id="stats"><div class="muted">Loading…</div></div></div>
+    <div class="card">
+      <h2>Claude Code</h2>
+      <div class="hint" style="margin:0 0 10px">The add-on comes with the Claude Code version of its image. Here you can install a newer one; it stays across restarts. Nothing updates by itself. New conversations use the new version at once; open ones keep theirs until they end.</div>
+      <div id="ccbody">Loading…</div>
+    </div>
   </section>
 
   <section id="settings">
@@ -196,10 +201,31 @@ loaders.status = async () => {
       ["Model", `${esc(s.models.main)} · effort ${esc(s.models.effort)}`],
       ["Speed", s.fast.on ? `Fast · ${s.fast.running}/${s.fast.max} running${s.fast.spare ? " (1 spare)" : ""}` : "Normal"],
       ["Open conversations", s.sessions],
-      ["Claude Code", esc(s.claudeVersion)],
     ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+    showClaudeCode(s.claudeCode);
   } catch (e) { $("#stats").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
 };
+
+// ---- Claude Code version
+function showClaudeCode(c) {
+  const from = c.source === "installed" ? "installed here" : "from the add-on image";
+  const newer = c.latest && c.latest !== c.version;
+  $("#ccbody").innerHTML = `
+    <p>Running <b>${esc(c.version)}</b> (${from}). Newest: ${c.latest ? esc(c.latest) : '<span class="muted">unknown (no internet?)</span>'}.</p>
+    ${c.busy ? `<p class="warn">${esc(c.busy)}… this can take a few minutes.</p>` : ""}
+    ${c.error ? `<p class="bad">Last attempt failed: ${esc(c.error)}</p>` : ""}
+    <div class="row">
+      ${newer ? `<button type="button" class="primary" id="ccupdate" ${c.busy ? "disabled" : ""}>Update to ${esc(c.latest)}</button>` : c.latest ? '<span class="ok">Up to date</span>' : ""}
+      ${c.source === "installed" ? `<button type="button" class="secondary" id="ccimage" ${c.busy ? "disabled" : ""}>Go back to the image's version (${esc(c.image)})</button>` : ""}
+    </div>`;
+  $("#ccupdate")?.addEventListener("click", () => ccAction("api/claude-code/install"));
+  $("#ccimage")?.addEventListener("click", () => ccAction("api/claude-code/image"));
+  clearTimeout(showClaudeCode.t);
+  if (c.busy) showClaudeCode.t = setTimeout(loaders.status, 3000); // follow the install
+}
+async function ccAction(path) {
+  try { showClaudeCode(await api(path, {})); } catch (e) { toast(e.message); loaders.status(); }
+}
 
 // ---- settings
 const PASS = ["max_level"];
